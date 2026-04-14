@@ -1,0 +1,270 @@
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Player = Players.LocalPlayer
+local Character = Player.Character or Player.CharacterAdded:Wait()
+local Camera = workspace.CurrentCamera
+
+-- Load Rayfield
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+-- State
+local flyEnabled = false
+local noclipEnabled = false
+local infJumpEnabled = false
+local espEnabled = false
+local flySpeed = 50
+local bodyVelocity, bodyGyro
+
+local espObjects = {}
+
+-- Window
+local Window = Rayfield:CreateWindow({
+    Name = "simple script",
+    LoadingTitle = "script",
+    LoadingSubtitle = "by lovetoast",
+    Theme = "Default",
+    DisableRayfieldPrompts = false,
+    DisableBuildWarnings = false,
+    ConfigurationSaving = { Enabled = false },
+    KeySystem = false,
+})
+
+-- =====================
+-- TAB: Movement
+-- =====================
+local MovementTab = Window:CreateTab("Movement", 4483362458)
+
+-- FLY
+MovementTab:CreateSection("Fly")
+
+MovementTab:CreateToggle({
+    Name = "Fly",
+    CurrentValue = false,
+    Flag = "FlyToggle",
+    Callback = function(val)
+        flyEnabled = val
+        local hrp = Character:FindFirstChild("HumanoidRootPart")
+        if flyEnabled and hrp then
+            bodyVelocity = Instance.new("BodyVelocity")
+            bodyVelocity.Velocity = Vector3.zero
+            bodyVelocity.MaxForce = Vector3.new(1e5,1e5,1e5)
+            bodyVelocity.Parent = hrp
+
+            bodyGyro = Instance.new("BodyGyro")
+            bodyGyro.MaxTorque = Vector3.new(1e5,1e5,1e5)
+            bodyGyro.P = 1e4
+            bodyGyro.Parent = hrp
+        else
+            if bodyVelocity then bodyVelocity:Destroy() end
+            if bodyGyro then bodyGyro:Destroy() end
+        end
+    end,
+})
+
+MovementTab:CreateSlider({
+    Name = "Fly Speed",
+    Range = {10, 300},
+    Increment = 5,
+    Suffix = "studs/s",
+    CurrentValue = flySpeed,
+    Flag = "FlySpeed",
+    Callback = function(val) flySpeed = val end,
+})
+
+-- Fly Loop
+RunService.RenderStepped:Connect(function()
+    if flyEnabled then
+        local hrp = Character:FindFirstChild("HumanoidRootPart")
+        if not hrp or not bodyVelocity or not bodyVelocity.Parent then return end
+        local moveDir = Vector3.zero
+        local cf = Camera.CFrame
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir += cf.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir -= cf.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir -= cf.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir += cf.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.E) then moveDir += Vector3.new(0,1,0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Q) then moveDir -= Vector3.new(0,1,0) end
+        if moveDir.Magnitude > 0 then moveDir = moveDir.Unit end
+        bodyVelocity.Velocity = moveDir * flySpeed
+        bodyGyro.CFrame = cf
+    end
+end)
+
+-- SPEED
+MovementTab:CreateSection("Speed")
+
+MovementTab:CreateSlider({
+    Name = "Walk Speed",
+    Range = {16, 500},
+    Increment = 1,
+    Suffix = "studs/s",
+    CurrentValue = 16,
+    Flag = "WalkSpeed",
+    Callback = function(val)
+        local hum = Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = val end
+    end,
+})
+
+-- JUMP POWER
+MovementTab:CreateSection("Jump")
+
+MovementTab:CreateSlider({
+    Name = "Jump Power",
+    Range = {50, 500},
+    Increment = 5,
+    Suffix = "power",
+    CurrentValue = 50,
+    Flag = "JumpPower",
+    Callback = function(val)
+        local hum = Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.UseJumpPower = true
+            hum.JumpPower = val
+        end
+    end,
+})
+
+MovementTab:CreateToggle({
+    Name = "Infinite Jump",
+    CurrentValue = false,
+    Flag = "InfJump",
+    Callback = function(val) infJumpEnabled = val end,
+})
+
+UserInputService.JumpRequest:Connect(function()
+    if infJumpEnabled then
+        local hum = Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
+-- NOCLIP
+MovementTab:CreateSection("Noclip")
+
+MovementTab:CreateToggle({
+    Name = "Noclip",
+    CurrentValue = false,
+    Flag = "NoclipToggle",
+    Callback = function(val) noclipEnabled = val end,
+})
+
+RunService.Stepped:Connect(function()
+    if noclipEnabled then
+        for _, part in ipairs(Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- =====================
+-- TAB: ESP
+-- =====================
+local ESPTab = Window:CreateTab("ESP", 4483362458)
+ESPTab:CreateSection("Player ESP")
+
+local function removeESP()
+    for _, obj in pairs(espObjects) do
+        if obj then obj:Destroy() end
+    end
+    espObjects = {}
+end
+
+local function createESP(plr)
+    if plr == Player then return end
+    local char = plr.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    -- Billboard
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "ESP_" .. plr.Name
+    bb.Adornee = hrp
+    bb.Size = UDim2.new(0, 100, 0, 40)
+    bb.StudsOffset = Vector3.new(0, 3, 0)
+    bb.AlwaysOnTop = true
+    bb.Parent = hrp
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.fromRGB(255, 80, 80)
+    label.TextStrokeTransparency = 0
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 14
+    label.Text = plr.Name
+    label.Parent = bb
+
+    -- Box highlight
+    local highlight = Instance.new("BoxHandleAdornment")
+    highlight.Name = "ESPBox_" .. plr.Name
+    highlight.Adornee = hrp
+    highlight.AlwaysOnTop = true
+    highlight.ZIndex = 5
+    highlight.Size = hrp.Size + Vector3.new(0.5, 2.5, 0.5)
+    highlight.Color3 = Color3.fromRGB(255, 80, 80)
+    highlight.Transparency = 0.5
+    highlight.Parent = hrp
+
+    espObjects[plr.Name .. "_bb"] = bb
+    espObjects[plr.Name .. "_box"] = highlight
+end
+
+local function refreshESP()
+    removeESP()
+    if not espEnabled then return end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        createESP(plr)
+    end
+end
+
+ESPTab:CreateToggle({
+    Name = "ESP All Players",
+    CurrentValue = false,
+    Flag = "ESPToggle",
+    Callback = function(val)
+        espEnabled = val
+        refreshESP()
+    end,
+})
+
+ESPTab:CreateButton({
+    Name = "Refresh ESP",
+    Callback = function()
+        if espEnabled then refreshESP() end
+    end,
+})
+
+-- Auto-refresh ESP on character/player changes
+Players.PlayerAdded:Connect(function(plr)
+    plr.CharacterAdded:Connect(function()
+        task.wait(1)
+        if espEnabled then createESP(plr) end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+    if espObjects[plr.Name .. "_bb"] then espObjects[plr.Name .. "_bb"]:Destroy() end
+    if espObjects[plr.Name .. "_box"] then espObjects[plr.Name .. "_box"]:Destroy() end
+    espObjects[plr.Name .. "_bb"] = nil
+    espObjects[plr.Name .. "_box"] = nil
+end)
+
+Player.CharacterAdded:Connect(function(char)
+    Character = char
+    task.wait(1)
+    if espEnabled then refreshESP() end
+end)
+
+Rayfield:Notify({
+    Title = "Hub Loaded",
+    Content = "All features ready!",
+    Duration = 4,
+    Image = 4483362458,
+})
